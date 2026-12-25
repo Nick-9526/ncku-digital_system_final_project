@@ -1,4 +1,4 @@
- module BigTwo_Main_Controller (
+module BigTwo_Main_Controller (
     input  wire        clk,
     input  wire        rst_n,
 
@@ -10,11 +10,17 @@
     input  wire        sw_pass_mode,         // SW[9]：1=PASS
 
     // --- 對接洗牌模組 (譚嗣廷) ---
+    output reg         shuffle_start,
+    input  wire        shuffle_done,
+    input  wire [77:0] deal_p0_flat,         // 13 張 x 6-bit
+    input  wire [77:0] deal_p1_flat,
+    input  wire [77:0] deal_p2_flat,
+    input  wire [77:0] deal_p3_flat,
     input  wire [1:0]  first_player,         // 誰有梅花 3  (player 0 ~ 3)
 
     // --- 對接牌型驗證 (朱明軒) ---
     output reg  [29:0] val_cards_flat,       // 玩家勾選的 1 ~ 5 張牌
-    output reg  [2:0]  val_cnt,              // 勾選張數 (0 ~ 5, 6=超過5張)
+    output reg  [2:0]  val_count,              // 勾選張數 (0 ~ 5, 6=超過5張)
     input  wire        val_is_legal,         // 1 = 合法且壓得過桌面
 
     // --- 對接 AI 模組 (朱明軒) ---
