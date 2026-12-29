@@ -94,5 +94,85 @@ module BigTwo_Main_Controller (
         endcase
     end
 
-    
+    // 主要邏輯、FSM
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin                   // 初始化
+            state <= S_IDLE;                // 回復剛開機狀態
+            shuffle_start <= 1'b0;
+            ai_start <= 1'b0;
+            hand_p0 <= {13{EMPTY_CARD}};    // 清空
+            hand_p1 <= {13{EMPTY_CARD}};
+            hand_p2 <= {13{EMPTY_CARD}};
+            hand_p3 <= {13{EMPTY_CARD}};
+            sel_mask <= 13'd0;
+            table_cards_flat <= {5{EMPTY_CARD}};
+            table_count <= 3'd0;
+            current_player <= 2'd0;
+            p0_count <= 4'd0;
+            p1_count <= 4'd0;
+            p2_count <= 4'd0;
+            p3_count <= 4'd0;
+            pass_count <= 2'd0;
+            free_lead <= 1'b1;              // 預設自由出牌
+            illegal_alert <= 1'b0;
+            alert_timer <= 25'd0;
+            game_over <= 1'b0;
+            winner <= 2'd0;
+        end else begin
+            // 單週期脈波預設拉低，因為shuffle_start 和 ai_start 只需要觸發 1 個 clock 的高電位
+            shuffle_start <= 1'b0;
+            ai_start <= 1'b0;
+
+            // 非法操作的警示燈
+            if (alert_timer != 25'd0) begin
+                alert_timer <= alert_timer - 25'd1;
+                if (alert_timer == 25'd1)
+                    illegal_alert <= 1'b0;
+            end
+
+            // 按 KEY[0] 重新開局
+            if (key_deal_pulse) begin
+                shuffle_start <= 1'b1;
+                game_over <= 1'b0;
+                sel_mask <= 13'd0;
+                state <= S_DEAL;        // 強制重新洗牌開局
+            end else begin
+                case (state)
+                    S_IDLE: begin
+                        shuffle_start <= 1'b1;
+                        state <= S_DEAL;
+                    end
+
+                    S_DEAL: begin
+                        
+                    end
+
+                    S_PLAYER_TURN: begin
+                        
+                    end
+
+                    S_AI_START: begin
+                        ai_start <= 1'b1;
+                        state <= S_AI_WAIT;
+                    end
+
+                    S_AI_WAIT: begin
+
+                    end
+
+                    S_CHECK_NEXT: begin
+
+                    end
+
+                    S_GAME_OVER: begin
+
+                    end
+
+                    default: state <= S_IDLE;
+                endcase
+            end
+        end
+    end
+
+
 endmodule
