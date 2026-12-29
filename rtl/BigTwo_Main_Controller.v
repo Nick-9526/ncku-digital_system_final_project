@@ -1,7 +1,7 @@
 module BigTwo_Main_Controller (
     input  wire clk,
     input  wire rst_n,
-
+    // ---待修改---
     // --- 來自 BigTwo_Top (已去彈跳/同步) ---
     input  wire key_deal_pulse,       // KEY[0]：重洗開新局
     input  wire key_ok_pulse,         // KEY[1]：勾選 / 出牌 / PASS
@@ -48,7 +48,6 @@ module BigTwo_Main_Controller (
     output reg [1:0] winner
 );
 
-
     // 定義狀態
     localparam [2:0] S_IDLE = 3'd0,
                      S_DEAL = 3'd1,
@@ -71,7 +70,7 @@ module BigTwo_Main_Controller (
     always @(*) begin
         val_cards_flat = {{EMPTY_CARD},{EMPTY_CARD},{EMPTY_CARD},{EMPTY_CARD},{EMPTY_CARD}};
         val_count = 3'd0;
-        
+
         for (i = 0; i < 5; i++) begin
             if (sel_mask[i] && hand_p0[i*6 +: 6] != EMPTY_CARD) begin
                 if(val_count < 3'd5) begin
@@ -85,7 +84,15 @@ module BigTwo_Main_Controller (
         end
     end
 
+    // AI 共用 Solver
+    always @(*) begin
+        case (current_player)
+            2'd1: ai_hand_flat = hand_p1;
+            2'd2: ai_hand_flat = hand_p2;
+            2'd3: ai_hand_flat = hand_p3;
+            default: ai_hand_flat = {13{EMPTY_CARD}};
+        endcase
+    end
 
-
-
+    
 endmodule
