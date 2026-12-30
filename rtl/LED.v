@@ -39,5 +39,5 @@ module LED (
         else
             ledr[8:7] = 2'b00;
         ledr[9] = game_over;
-
+    end
 endmodule
