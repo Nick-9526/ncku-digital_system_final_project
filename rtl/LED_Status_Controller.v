@@ -11,9 +11,6 @@ module LED_Status_Controller (
 
     always @(*) begin
         ledr = 10'd0;
-        // 用 case(current_player) 設定 ledr[3:0] 的 One-hot
-        //    例如 2'd0 -> 4'b0001, 2'd1 -> 4'b0010 ...
-        //    (思考：如果 game_over == 1 時，ledr[3:0] 要亮還是全滅？)
         
         if (!game_over) begin
             case (current_player)
