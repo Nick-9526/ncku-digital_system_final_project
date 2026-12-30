@@ -1,13 +1,16 @@
-module BigTwo_Main_Controller (
+module BigTwo_Main_Controller #(
+        parameter [31:0] AI_DELAY_CYCLES = 32'd40_000_000
+)(
     input  wire clk,
     input  wire rst_n,
     // ---待修改---
     // --- 來自 BigTwo_Top (已去彈跳/同步) ---
-    input  wire key_deal_pulse,       // KEY[0]：重洗開新局
-    input  wire key_ok_pulse,         // KEY[1]：勾選 / 出牌 / PASS
-    input  wire [3:0]  sw_cursor,            // SW[3:0]：游標 (0 ~ 12)
-    input  wire sw_play_mode,         // SW[8]：0=選牌, 1=出牌
-    input  wire sw_pass_mode,         // SW[9]：1=PASS
+    input  wire new_game_pulse,       // KEY[0]：重洗開新局
+    input  wire confirm_pulse,        // KEY[1]：勾選 / 出牌 / PASS
+    input  wire [9:0]  sw,            // SW[3:0]：游標 (0 ~ 12)
+    // input  wire sw_play_mode,         // SW[8]：0=選牌, 1=出牌
+    // input  wire sw_pass_mode,         // SW[9]：1=PASS
+    input  wire [15:0] rand_in,
 
     // --- 對接洗牌模組 (譚嗣廷) ---
     output reg  shuffle_start,
@@ -20,7 +23,7 @@ module BigTwo_Main_Controller (
 
     // --- 對接牌型驗證 (朱明軒) ---
     output reg [2:0] val_count,            // 勾選張數 (0 ~ 5, 6=超過5張)
-    output wire [29:0] val_cards_flat,       // 玩家勾選的 1 ~ 5 張牌
+    output reg [29:0] val_cards_flat,       // 玩家勾選的 1 ~ 5 張牌
     input  wire val_is_legal,         // 1 = 合法且壓得過桌面
 
     // --- 對接 AI 模組 (朱明軒) ---
@@ -43,10 +46,18 @@ module BigTwo_Main_Controller (
     output reg [3:0] p2_count,
     output reg [3:0] p3_count,
     output reg free_lead,
-    output reg illegal_alert,
+    output reg illegal_flag,
     output reg game_over,
-    output reg [1:0] winner
+    output reg [1:0] winner,
+    output reg [1:0] last_player,
+    output reg is_first_turn,
+    output reg [1:0] pass_count,
+    output reg [2:0] table_type
 );
+
+    wire [3:0] sw_cursor    = sw[3:0];
+    wire       sw_play_mode = sw[8];
+    wire       sw_pass_mode = sw[9];
 
     // 定義狀態
     localparam [2:0] S_IDLE = 3'd0,             // 回復剛開機狀態
@@ -60,7 +71,6 @@ module BigTwo_Main_Controller (
     localparam [5:0] EMPTY_CARD = 6'd63;
     reg [2:0] state;
     reg [77:0] hand_p0, hand_p1, hand_p2, hand_p3;
-    reg [1:0] pass_count;
     reg [24:0] alert_timer;
 
     integer i;
@@ -71,7 +81,7 @@ module BigTwo_Main_Controller (
         val_cards_flat = {{EMPTY_CARD},{EMPTY_CARD},{EMPTY_CARD},{EMPTY_CARD},{EMPTY_CARD}};
         val_count = 3'd0;
 
-        for (i = 0; i < 5; i++) begin
+        for (i = 0; i < 13; i = i + 1) begin
             if (sel_mask[i] && hand_p0[i*6 +: 6] != EMPTY_CARD) begin
                 if(val_count < 3'd5) begin
                     val_cards_flat[val_count*6 +: 6] = hand_p0[i*6 +:6];
@@ -114,10 +124,13 @@ module BigTwo_Main_Controller (
             p3_count <= 4'd0;
             pass_count <= 2'd0;
             free_lead <= 1'b1;              // 預設自由出牌
-            illegal_alert <= 1'b0;
+            illegal_flag <= 1'b0;
             alert_timer <= 25'd0;
             game_over <= 1'b0;
             winner <= 2'd0;
+            last_player <= 2'd0;
+            is_first_turn <= 1'b1;
+            table_type <= 3'd0;
         end
         else begin
             // 單週期脈波預設拉低，因為shuffle_start 和 ai_start 只需要觸發 1 個 clock 的高電位
@@ -128,11 +141,11 @@ module BigTwo_Main_Controller (
             if (alert_timer != 25'd0) begin
                 alert_timer <= alert_timer - 25'd1;
                 if (alert_timer == 25'd1)
-                    illegal_alert <= 1'b0;
+                    illegal_flag <= 1'b0;
             end
 
             // 按 KEY[0] 重新開局
-            if (key_deal_pulse) begin
+            if (new_game_pulse) begin
                 shuffle_start <= 1'b1;
                 game_over <= 1'b0;
                 sel_mask <= 13'd0;
@@ -147,10 +160,10 @@ module BigTwo_Main_Controller (
 
                     S_DEAL: begin       // 初始化
                         if(shuffle_done) begin 
-                            hand_p0 = deal_p0_flat;
-                            hand_p1 = deal_p1_flat;
-                            hand_p2 = deal_p2_flat;
-                            hand_p3 = deal_p3_flat;
+                            hand_p0 <= deal_p0_flat;
+                            hand_p1 <= deal_p1_flat;
+                            hand_p2 <= deal_p2_flat;
+                            hand_p3 <= deal_p3_flat;
                             p0_count <= 4'd13;
                             p1_count <= 4'd13;
                             p2_count <= 4'd13;
@@ -161,6 +174,9 @@ module BigTwo_Main_Controller (
                             free_lead <= 1'b1;
                             sel_mask <= 13'd0;
                             current_player <= first_player;
+                            last_player <= first_player;
+                            is_first_turn <= 1'b1;
+                            table_type <= 3'd0;
                             // 如果 shuffle_done 還沒變 1，主控就會一直停在 S_DEAL 等待，一旦變 1，它會在同一個 clock pos_edge 把所有手牌收進來，並直接跳進該先出牌那家的狀態（0 去玩家、1~3 去 AI）。
                             if (first_player == 2'd0)
                                 state <= S_PLAYER_TURN;
@@ -170,11 +186,11 @@ module BigTwo_Main_Controller (
                     end
 
                     S_PLAYER_TURN: begin
-                        if(key_ok_pulse) begin
+                        if(confirm_pulse) begin
                             // PASS
                             if(sw_pass_mode) begin
                                 if(free_lead) begin
-                                    illegal_alert <= 1'b1; 
+                                    illegal_flag <= 1'b1; 
                                     alert_timer <= 25'd25000000;
                                 end
                                 else begin
@@ -197,11 +213,13 @@ module BigTwo_Main_Controller (
                                     free_lead        <= 1'b0;
                                     pass_count       <= 2'd0;
                                     sel_mask         <= 13'd0;
+                                    last_player      <= 2'd0;
+                                    is_first_turn    <= 1'b0;
                                     state            <= S_CHECK_NEXT;
                                end 
                                else begin
-                                    illegal_alert <= 1'b1;
-                                    alert_timer   <= 25'd25_000_000;
+                                    illegal_flag <= 1'b1;
+                                    alert_timer  <= 25'd25_000_000;
                                 end
                             end
                             else begin
@@ -252,6 +270,8 @@ module BigTwo_Main_Controller (
                                 table_count      <= ai_play_count;
                                 free_lead        <= 1'b0;
                                 pass_count       <= 2'd0;
+                                last_player      <= current_player;
+                                is_first_turn    <= 1'b0;
                             end
                             state <= S_CHECK_NEXT;
                         end
@@ -282,6 +302,7 @@ module BigTwo_Main_Controller (
                                 table_count      <= 3'd0;
                                 free_lead        <= 1'b1;
                                 pass_count       <= 2'd0;
+                                table_type       <= 3'd0;
                             end
                             current_player <= current_player + 2'd1;
 
