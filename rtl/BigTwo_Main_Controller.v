@@ -19,8 +19,8 @@ module BigTwo_Main_Controller (
     input  wire [1:0]  first_player,         // 誰有梅花 3  (player 0 ~ 3)
 
     // --- 對接牌型驗證 (朱明軒) ---
-    output reg  [29:0] val_cards_flat,       // 玩家勾選的 1 ~ 5 張牌
-    output reg  [2:0]  val_count,            // 勾選張數 (0 ~ 5, 6=超過5張)
+    output reg [2:0] val_count,            // 勾選張數 (0 ~ 5, 6=超過5張)
+    output wire [29:0] val_cards_flat,       // 玩家勾選的 1 ~ 5 張牌
     input  wire val_is_legal,         // 1 = 合法且壓得過桌面
 
     // --- 對接 AI 模組 (朱明軒) ---
@@ -146,25 +146,27 @@ module BigTwo_Main_Controller (
                     end
 
                     S_DEAL: begin       // 初始化
-                        hand_p0 = deal_p0_flat;
-                        hand_p1 = deal_p1_flat;
-                        hand_p2 = deal_p2_flat;
-                        hand_p3 = deal_p3_flat;
-                        p0_count <= 4'd13;
-                        p1_count <= 4'd13;
-                        p2_count <= 4'd13;
-                        p3_count <= 4'd13;
-                        table_cards_flat <= {5{EMPTY_CARD}};
-                        table_count <= 3'd0;
-                        pass_count <= 3'd0;
-                        free_lead <= 1'b1;
-                        sel_mask <= 13'd0;
-                        current_player <= first_player;
-                        // 如果 shuffle_done 還沒變 1，主控就會一直停在 S_DEAL 等待，一旦變 1，它會在同一個 clock pos_edge 把所有手牌收進來，並直接跳進該先出牌那家的狀態（0 去玩家、1~3 去 AI）。
-                        if (first_player == 2'd0)
-                            state <= S_PLAYER_TURN;
-                        else
-                            state <= S_AI_START;
+                        if(shuffle_done) begin 
+                            hand_p0 = deal_p0_flat;
+                            hand_p1 = deal_p1_flat;
+                            hand_p2 = deal_p2_flat;
+                            hand_p3 = deal_p3_flat;
+                            p0_count <= 4'd13;
+                            p1_count <= 4'd13;
+                            p2_count <= 4'd13;
+                            p3_count <= 4'd13;
+                            table_cards_flat <= {5{EMPTY_CARD}};
+                            table_count <= 3'd0;
+                            pass_count <= 2'd0;
+                            free_lead <= 1'b1;
+                            sel_mask <= 13'd0;
+                            current_player <= first_player;
+                            // 如果 shuffle_done 還沒變 1，主控就會一直停在 S_DEAL 等待，一旦變 1，它會在同一個 clock pos_edge 把所有手牌收進來，並直接跳進該先出牌那家的狀態（0 去玩家、1~3 去 AI）。
+                            if (first_player == 2'd0)
+                                state <= S_PLAYER_TURN;
+                            else
+                                state <= S_AI_START;
+                        end
                     end
 
                     S_PLAYER_TURN: begin
@@ -189,9 +191,9 @@ module BigTwo_Main_Controller (
                                         hand_p0[i * 6 +: 6] <= EMPTY_CARD;
                                     end
 
-                                    p0_count         <= p0_count - {1'b0, val_cnt};
+                                    p0_count         <= p0_count - {1'b0, val_count};
                                     table_cards_flat <= val_cards_flat;
-                                    table_count      <= val_cnt;
+                                    table_count      <= val_count;
                                     free_lead        <= 1'b0;
                                     pass_count       <= 2'd0;
                                     sel_mask         <= 13'd0;
@@ -227,27 +229,27 @@ module BigTwo_Main_Controller (
                                             if (ai_play_mask[i])
                                                 hand_p1[i*6 +: 6] <= EMPTY_CARD;
                                         end
-                                        p1_count <= p1_count - {1'b0, ai_play_cnt};
+                                        p1_count <= p1_count - {1'b0, ai_play_count};
                                     end
                                     2'd2: begin
                                         for (i = 0; i < 13; i = i + 1) begin
                                             if (ai_play_mask[i])
                                                 hand_p2[i*6 +: 6] <= EMPTY_CARD;
                                         end
-                                        p2_count <= p2_count - {1'b0, ai_play_cnt};
+                                        p2_count <= p2_count - {1'b0, ai_play_count};
                                     end
                                     2'd3: begin
                                         for (i = 0; i < 13; i = i + 1) begin
                                             if (ai_play_mask[i])
                                                 hand_p3[i*6 +: 6] <= EMPTY_CARD;
                                         end
-                                        p3_count <= p3_count - {1'b0, ai_play_cnt};
+                                        p3_count <= p3_count - {1'b0, ai_play_count};
                                     end
                                     default: ;
                                 endcase
 
                                 table_cards_flat <= ai_play_cards_flat;
-                                table_count      <= ai_play_cnt;
+                                table_count      <= ai_play_count;
                                 free_lead        <= 1'b0;
                                 pass_count       <= 2'd0;
                             end
