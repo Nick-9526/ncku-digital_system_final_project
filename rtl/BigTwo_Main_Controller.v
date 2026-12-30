@@ -30,18 +30,18 @@ module BigTwo_Main_Controller (
     input  wire ai_pass,
     input  wire [12:0] ai_play_mask,
     input  wire [29:0] ai_play_cards_flat,
-    input  wire [2:0]  ai_play_cnt,
+    input  wire [2:0]  ai_play_count,
 
     // --- 輸出給 VGA / SevenSeg / LED ---
     output wire [77:0] p0_hand_flat,
     output reg [12:0] sel_mask,
     output reg [29:0] table_cards_flat,
-    output reg [2:0] table_cnt,
+    output reg [2:0] table_count,
     output reg [1:0] current_player,
-    output reg [3:0] p0_cnt,
-    output reg [3:0] p1_cnt,
-    output reg [3:0] p2_cnt,
-    output reg [3:0] p3_cnt,
+    output reg [3:0] p0_count,
+    output reg [3:0] p1_count,
+    output reg [3:0] p2_count,
+    output reg [3:0] p3_count,
     output reg free_lead,
     output reg illegal_alert,
     output reg game_over,
@@ -49,13 +49,13 @@ module BigTwo_Main_Controller (
 );
 
     // 定義狀態
-    localparam [2:0] S_IDLE = 3'd0,
-                     S_DEAL = 3'd1,
-                     S_PLAYER_TURN = 3'd2,
-                     S_AI_START = 3'd3,
-                     S_AI_WAIT = 3'd4,
-                     S_CHECK_NEXT = 3'd5,
-                     S_GAME_OVER = 3'd6;
+    localparam [2:0] S_IDLE = 3'd0,             // 回復剛開機狀態
+                     S_DEAL = 3'd1,             // 誰拿梅花 3，先開始
+                     S_PLAYER_TURN = 3'd2,      // KEY[1] 勾選牌、出牌或 PASS
+                     S_AI_START = 3'd3,         // 送出 1 個 clock 的 ai_start 脈波叫 AI 開始算牌，下一拍立刻跳進 S_AI_WAIT
+                     S_AI_WAIT = 3'd4,          // 等待，收到 ai_done 後更新手牌與桌面
+                     S_CHECK_NEXT = 3'd5,       // 檢查有沒有人出完贏了、檢查是不是連續 3 家 PASS 要清理牌桌，沒結束就下一回合
+                     S_GAME_OVER = 3'd6;        // 遊戲結束，畫面顯示贏家直到按 KEY[0] 重開新局。
 
     localparam [5:0] EMPTY_CARD = 6'd63;
     reg [2:0] state;
@@ -118,7 +118,8 @@ module BigTwo_Main_Controller (
             alert_timer <= 25'd0;
             game_over <= 1'b0;
             winner <= 2'd0;
-        end else begin
+        end
+        else begin
             // 單週期脈波預設拉低，因為shuffle_start 和 ai_start 只需要觸發 1 個 clock 的高電位
             shuffle_start <= 1'b0;
             ai_start <= 1'b0;
@@ -136,19 +137,78 @@ module BigTwo_Main_Controller (
                 game_over <= 1'b0;
                 sel_mask <= 13'd0;
                 state <= S_DEAL;        // 強制重新洗牌開局
-            end else begin
+            end
+            else begin
                 case (state)
                     S_IDLE: begin
                         shuffle_start <= 1'b1;
                         state <= S_DEAL;
                     end
 
-                    S_DEAL: begin
-                        
+                    S_DEAL: begin       // 初始化
+                        hand_p0 = deal_p0_flat;
+                        hand_p1 = deal_p1_flat;
+                        hand_p2 = deal_p2_flat;
+                        hand_p3 = deal_p3_flat;
+                        p0_count <= 4'd13;
+                        p1_count <= 4'd13;
+                        p2_count <= 4'd13;
+                        p3_count <= 4'd13;
+                        table_cards_flat <= {5{EMPTY_CARD}};
+                        table_count <= 3'd0;
+                        pass_count <= 3'd0;
+                        free_lead <= 1'b1;
+                        sel_mask <= 13'd0;
+                        current_player <= first_player;
+                        // 如果 shuffle_done 還沒變 1，主控就會一直停在 S_DEAL 等待，一旦變 1，它會在同一個 clock pos_edge 把所有手牌收進來，並直接跳進該先出牌那家的狀態（0 去玩家、1~3 去 AI）。
+                        if (first_player == 2'd0)
+                            state <= S_PLAYER_TURN;
+                        else
+                            state <= S_AI_START;
                     end
 
                     S_PLAYER_TURN: begin
-                        
+                        if(key_ok_pulse) begin
+                            // PASS
+                            if(sw_pass_mode) begin
+                                if(free_lead) begin
+                                    illegal_alert <= 1'b1; 
+                                    alert_timer <= 25'd25000000;
+                                end
+                                else begin
+                                    sel_mask <= 13'd0;
+                                    pass_count <= pass_count + 2'd1;
+                                    state <= S_CHECK_NEXT;
+                                end
+                            end
+                            // 出牌
+                            else if (sw_play_mode) begin    
+                                if(val_is_legal && (val_count >= 3'd1) && (val_count <= 3'd5)) begin
+                                    for (i = 0; i < 13; i = i + 1) begin
+                                        if(sel_mask[i])
+                                        hand_p0[i * 6 +: 6] <= EMPTY_CARD;
+                                    end
+
+                                    p0_count         <= p0_count - {1'b0, val_cnt};
+                                    table_cards_flat <= val_cards_flat;
+                                    table_count      <= val_cnt;
+                                    free_lead        <= 1'b0;
+                                    pass_count       <= 2'd0;
+                                    sel_mask         <= 13'd0;
+                                    state            <= S_CHECK_NEXT;
+                               end 
+                               else begin
+                                    illegal_alert <= 1'b1;
+                                    alert_timer   <= 25'd25_000_000;
+                                end
+                            end
+                            else begin
+                                // 選牌 / 取消勾選模式
+                                if ((sw_cursor < 4'd13) && (hand_p0[sw_cursor*6 +: 6] != EMPTY_CARD)) begin
+                                    sel_mask[sw_cursor] <= ~sel_mask[sw_cursor];
+                                end
+                            end
+                        end
                     end
 
                     S_AI_START: begin
@@ -157,15 +217,83 @@ module BigTwo_Main_Controller (
                     end
 
                     S_AI_WAIT: begin
+                        if (ai_done) begin
+                            if (ai_pass) begin
+                                pass_count <= pass_count + 2'd1;
+                            end else begin
+                                case (current_player)
+                                    2'd1: begin
+                                        for (i = 0; i < 13; i = i + 1) begin
+                                            if (ai_play_mask[i])
+                                                hand_p1[i*6 +: 6] <= EMPTY_CARD;
+                                        end
+                                        p1_count <= p1_count - {1'b0, ai_play_cnt};
+                                    end
+                                    2'd2: begin
+                                        for (i = 0; i < 13; i = i + 1) begin
+                                            if (ai_play_mask[i])
+                                                hand_p2[i*6 +: 6] <= EMPTY_CARD;
+                                        end
+                                        p2_count <= p2_count - {1'b0, ai_play_cnt};
+                                    end
+                                    2'd3: begin
+                                        for (i = 0; i < 13; i = i + 1) begin
+                                            if (ai_play_mask[i])
+                                                hand_p3[i*6 +: 6] <= EMPTY_CARD;
+                                        end
+                                        p3_count <= p3_count - {1'b0, ai_play_cnt};
+                                    end
+                                    default: ;
+                                endcase
 
+                                table_cards_flat <= ai_play_cards_flat;
+                                table_count      <= ai_play_cnt;
+                                free_lead        <= 1'b0;
+                                pass_count       <= 2'd0;
+                            end
+                            state <= S_CHECK_NEXT;
+                        end
                     end
 
                     S_CHECK_NEXT: begin
+                        // 勝負判定
+                        if (p0_count == 4'd0) begin
+                            game_over <= 1'b1;
+                            winner    <= 2'd0;
+                            state     <= S_GAME_OVER;
+                        end else if (p1_count == 4'd0) begin
+                            game_over <= 1'b1;
+                            winner    <= 2'd1;
+                            state     <= S_GAME_OVER;
+                        end else if (p2_count == 4'd0) begin
+                            game_over <= 1'b1;
+                            winner    <= 2'd2;
+                            state     <= S_GAME_OVER;
+                        end else if (p3_count == 4'd0) begin
+                            game_over <= 1'b1;
+                            winner    <= 2'd3;
+                            state     <= S_GAME_OVER;
+                        end else begin
+                            // 連續 3 家 PASS -> 清桌、自由出牌
+                            if (pass_count == 2'd3) begin
+                                table_cards_flat <= {5{EMPTY_CARD}};
+                                table_count      <= 3'd0;
+                                free_lead        <= 1'b1;
+                                pass_count       <= 2'd0;
+                            end
+                            current_player <= current_player + 2'd1;
 
+                            // 因為上面用 <=，這一拍讀到的 current_player 還是「舊的值」
+                            // 所以原本是 3 代表下一拍會變成 0 (輪到玩家)
+                            if (current_player == 2'd3)
+                                state <= S_PLAYER_TURN;
+                            else
+                                state <= S_AI_START;
+                        end
                     end
 
                     S_GAME_OVER: begin
-
+                        game_over <= 1'b1;
                     end
 
                     default: state <= S_IDLE;
