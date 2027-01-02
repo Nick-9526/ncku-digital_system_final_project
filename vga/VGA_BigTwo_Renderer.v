@@ -41,7 +41,18 @@ module VGA_BigTwo_Renderer ( // 已對齊 Top 模組介面，保留 rank 在前 
     reg       cur_is_red;
     reg [2:0] font_row;
     reg [2:0] font_col;
-
+    reg       in_ai_back;        // 是否落在 AI 牌背內部 (深藍底)
+    reg       in_ai_back_border; // 是否落在 AI 牌背外框 (白框)
+    reg       in_ai_num;         // 是否落在 AI 剩餘張數數字區
+    reg [3:0] ai_digit;          // 目前要畫的單個數字 (0~9)
+    reg [2:0] num_row;           //ai的張數會有2位數
+    reg [2:0] num_col;
+    
+    reg       in_win_banner; // 是否落在勝利橫幅背景框 (黑底金框)
+    reg       in_win_text;   // 是否落在 "P? WIN" 文字區域
+    reg [2:0] win_char_idx;  // 0:'P', 1:'0'~'3', 2:' '(空白), 3:'W', 4:'I', 5:'N'
+    reg [2:0] win_row;
+    reg [2:0] win_col;
     always @(*) begin
         // 預設值 (防止 Latch)
         in_card        = 1'b0;
@@ -58,7 +69,19 @@ module VGA_BigTwo_Renderer ( // 已對齊 Top 模組介面，保留 rank 在前 
         card_y         = 10'd0;
         rel_x          = 10'd0;
         rel_y          = 10'd0;
-
+        in_ai_back        = 1'b0;
+        in_ai_back_border = 1'b0;
+        in_ai_num         = 1'b0;
+        ai_digit          = 4'd0;
+        num_row           = 3'd0;
+        num_col           = 3'd0;
+        
+        in_win_banner = 1'b0;
+        in_win_text   = 1'b0;
+        win_char_idx  = 3'd0;
+        win_row       = 3'd0;
+        win_col       = 3'd0;
+        
         // -----------------------------------------------------------------
         // 檢查玩家 13 張手牌
         // -----------------------------------------------------------------
@@ -144,8 +167,155 @@ module VGA_BigTwo_Renderer ( // 已對齊 Top 模組介面，保留 rank 在前 
                 end
             end
         end
-    end
+        // -----------------------------------------------------------------
+        // 檢查 AI 2 (上方) 牌背：橫排，單張 24x36，間距 18px
+        // -----------------------------------------------------------------
+        for (i = 0; i < 13; i = i + 1) begin
+            card_x = 10'd200 + i * 10'd18;
+            card_y = 10'd20;
+            if (i < p2_count &&
+                pixel_x >= card_x && pixel_x < card_x + 10'd24 &&
+                pixel_y >= card_y && pixel_y < card_y + 10'd36) begin
+                in_ai_back = 1'b1;
+                rel_x      = pixel_x - card_x;
+                rel_y      = pixel_y - card_y;
+                if (rel_x < 10'd2 || rel_x >= 10'd22 ||
+                    rel_y < 10'd2 || rel_y >= 10'd34) begin
+                    in_ai_back_border = 1'b1;
+                end else begin
+                    in_ai_back_border = 1'b0;
+                end
+            end
+        end
+        // AI 2 剩餘張數數字 (顯示在牌背右側 x=452~485, y=30~45)
+        if (pixel_y >= 10'd30 && pixel_y < 10'd46) begin
+            if (pixel_x >= 10'd452 && pixel_x < 10'd468) begin // 十位數
+                in_ai_num = 1'b1;
+                ai_digit  = (p2_count >= 4'd10) ? 4'd1 : 4'd0;
+                num_col   = (pixel_x - 10'd452) >> 1;
+                num_row   = (pixel_y - 10'd30)  >> 1;
+            end else if (pixel_x >= 10'd470 && pixel_x < 10'd486) begin // 個位數
+                in_ai_num = 1'b1;
+                ai_digit  = (p2_count >= 4'd10) ? (p2_count - 4'd10) : p2_count;
+                num_col   = (pixel_x - 10'd470) >> 1;
+                num_row   = (pixel_y - 10'd30)  >> 1;
+            end
+        end
 
+        // -----------------------------------------------------------------
+        // 檢查 AI 3 (左側) 牌背：直排，單張 36x24，間距 16px
+        // -----------------------------------------------------------------
+        for (i = 0; i < 13; i = i + 1) begin
+            card_x = 10'd20;
+            card_y = 10'd112 + i * 10'd16;
+            if (i < p3_count &&
+                pixel_x >= card_x && pixel_x < card_x + 10'd36 &&
+                pixel_y >= card_y && pixel_y < card_y + 10'd24) begin
+                in_ai_back = 1'b1;
+                rel_x      = pixel_x - card_x;
+                rel_y      = pixel_y - card_y;
+                if (rel_x < 10'd2 || rel_x >= 10'd34 ||
+                    rel_y < 10'd2 || rel_y >= 10'd22) begin
+                    in_ai_back_border = 1'b1;
+                end else begin
+                    in_ai_back_border = 1'b0;
+                end
+            end
+        end
+        // AI 3 剩餘張數數字 (顯示在牌背正上方 x=21~54, y=86~101)
+        if (pixel_y >= 10'd86 && pixel_y < 10'd102) begin
+            if (pixel_x >= 10'd21 && pixel_x < 10'd37) begin // 十位數
+                in_ai_num = 1'b1;
+                ai_digit  = (p3_count >= 4'd10) ? 4'd1 : 4'd0;
+                num_col   = (pixel_x - 10'd21) >> 1;
+                num_row   = (pixel_y - 10'd86) >> 1;
+            end else if (pixel_x >= 10'd39 && pixel_x < 10'd55) begin // 個位數
+                in_ai_num = 1'b1;
+                ai_digit  = (p3_count >= 4'd10) ? (p3_count - 4'd10) : p3_count;
+                num_col   = (pixel_x - 10'd39) >> 1;
+                num_row   = (pixel_y - 10'd86) >> 1;
+            end
+        end
+
+        // -----------------------------------------------------------------
+        // 檢查 AI 1 (右側) 牌背：直排，單張 36x24，間距 16px
+        // -----------------------------------------------------------------
+        for (i = 0; i < 13; i = i + 1) begin
+            card_x = 10'd584;
+            card_y = 10'd112 + i * 10'd16;
+            if (i < p1_count &&
+                pixel_x >= card_x && pixel_x < card_x + 10'd36 &&
+                pixel_y >= card_y && pixel_y < card_y + 10'd24) begin
+                in_ai_back = 1'b1;
+                rel_x      = pixel_x - card_x;
+                rel_y      = pixel_y - card_y;
+                if (rel_x < 10'd2 || rel_x >= 10'd34 ||
+                    rel_y < 10'd2 || rel_y >= 10'd22) begin
+                    in_ai_back_border = 1'b1;
+                end else begin
+                    in_ai_back_border = 1'b0;
+                end
+            end
+        end
+        // AI 1 剩餘張數數字 (顯示在牌背正上方 x=585~618, y=86~101)
+        if (pixel_y >= 10'd86 && pixel_y < 10'd102) begin
+            if (pixel_x >= 10'd585 && pixel_x < 10'd601) begin // 十位數
+                in_ai_num = 1'b1;
+                ai_digit  = (p1_count >= 4'd10) ? 4'd1 : 4'd0;
+                num_col   = (pixel_x - 10'd585) >> 1;
+                num_row   = (pixel_y - 10'd86)  >> 1;
+            end else if (pixel_x >= 10'd603 && pixel_x < 10'd619) begin // 個位數
+                in_ai_num = 1'b1;
+                ai_digit  = (p1_count >= 4'd10) ? (p1_count - 4'd10) : p1_count;
+                num_col   = (pixel_x - 10'd603) >> 1;
+                num_row   = (pixel_y - 10'd86)  >> 1;
+            end
+        end
+    end
+    // -----------------------------------------------------------------
+        // 檢查遊戲結束勝利畫面：game_over == 1 時在正中央顯示 "P? WIN"
+        // -----------------------------------------------------------------
+        if (game_over) begin
+            // 橫幅外框範圍 (置中於中央出牌區上方：x=180~460, y=184~256)
+            if (pixel_x >= 10'd180 && pixel_x < 10'd460 &&
+                pixel_y >= 10'd184 && pixel_y < 10'd256) begin
+                in_win_banner = 1'b1;
+
+                // 文字區域：6 個字元 (P, ?, 空白, W, I, N)，每字 32x32 + 間距 4px = 36px
+                // 總寬 6*36 = 216px -> 起點 x=212, y=204
+                if (pixel_x >= 10'd212 && pixel_x < 10'd428 &&
+                    pixel_y >= 10'd204 && pixel_y < 10'd236) begin
+                    // 用減法範圍判斷每個字元 (比除法省硬體資源)
+                    if (pixel_x < 10'd244) begin
+                        in_win_text  = 1'b1;
+                        win_char_idx = 3'd0; // 'P'
+                        win_col      = (pixel_x - 10'd212) >> 2;
+                        win_row      = (pixel_y - 10'd204) >> 2;
+                    end else if (pixel_x >= 10'd248 && pixel_x < 10'd280) begin
+                        in_win_text  = 1'b1;
+                        win_char_idx = 3'd1; // '0' ~ '3' (依 winner 決定)
+                        win_col      = (pixel_x - 10'd248) >> 2;
+                        win_row      = (pixel_y - 10'd204) >> 2;
+                    end else if (pixel_x >= 10'd320 && pixel_x < 10'd352) begin
+                        in_win_text  = 1'b1;
+                        win_char_idx = 3'd3; // 'W'
+                        win_col      = (pixel_x - 10'd320) >> 2;
+                        win_row      = (pixel_y - 10'd204) >> 2;
+                    end else if (pixel_x >= 10'd356 && pixel_x < 10'd388) begin
+                        in_win_text  = 1'b1;
+                        win_char_idx = 3'd4; // 'I'
+                        win_col      = (pixel_x - 10'd356) >> 2;
+                        win_row      = (pixel_y - 10'd204) >> 2;
+                    end else if (pixel_x >= 10'd392 && pixel_x < 10'd424) begin
+                        in_win_text  = 1'b1;
+                        win_char_idx = 3'd5; // 'N'
+                        win_col      = (pixel_x - 10'd392) >> 2;
+                        win_row      = (pixel_y - 10'd204) >> 2;
+                    end
+                end
+            end
+        end
+            
     // 呼叫點陣字庫 ROM 查詢當前像素是否為文字/花色筆畫
     wire [7:0] font_row_bits;
     wire       font_pixel_on = font_row_bits[3'd7 - font_col];
@@ -157,7 +327,250 @@ module VGA_BigTwo_Renderer ( // 已對齊 Top 模組介面，保留 rank 在前 
         .row     (font_row),
         .row_bits(font_row_bits)
     );
+   // -------------------------------------------------------------------------
+    // AI 剩餘張數用 0~9 點陣字庫 (直排版，方便直接檢視字型)
+    // -------------------------------------------------------------------------
+    reg [7:0] num_row_bits;
+    wire      num_pixel_on = num_row_bits[3'd7 - num_col];
 
+    always @(*) begin
+        num_row_bits = 8'b00000000;
+        case (ai_digit)
+            4'd0: begin // '0'
+                case (num_row)
+                    3'd0: num_row_bits = 8'b01111100;
+                    3'd1: num_row_bits = 8'b10000010;
+                    3'd2: num_row_bits = 8'b10000110;
+                    3'd3: num_row_bits = 8'b10001010;
+                    3'd4: num_row_bits = 8'b10010010;
+                    3'd5: num_row_bits = 8'b10100010;
+                    3'd6: num_row_bits = 8'b10000010;
+                    3'd7: num_row_bits = 8'b01111100;
+                endcase
+            end
+            4'd1: begin // '1'
+                case (num_row)
+                    3'd0: num_row_bits = 8'b00010000;
+                    3'd1: num_row_bits = 8'b00110000;
+                    3'd2: num_row_bits = 8'b00010000;
+                    3'd3: num_row_bits = 8'b00010000;
+                    3'd4: num_row_bits = 8'b00010000;
+                    3'd5: num_row_bits = 8'b00010000;
+                    3'd6: num_row_bits = 8'b00010000;
+                    3'd7: num_row_bits = 8'b01111100;
+                endcase
+            end
+            4'd2: begin // '2'
+                case (num_row)
+                    3'd0: num_row_bits = 8'b01111100;
+                    3'd1: num_row_bits = 8'b10000010;
+                    3'd2: num_row_bits = 8'b00000010;
+                    3'd3: num_row_bits = 8'b00001100;
+                    3'd4: num_row_bits = 8'b00110000;
+                    3'd5: num_row_bits = 8'b01000000;
+                    3'd6: num_row_bits = 8'b10000000;
+                    3'd7: num_row_bits = 8'b11111110;
+                endcase
+            end
+            4'd3: begin // '3'
+                case (num_row)
+                    3'd0: num_row_bits = 8'b01111100;
+                    3'd1: num_row_bits = 8'b10000010;
+                    3'd2: num_row_bits = 8'b00000010;
+                    3'd3: num_row_bits = 8'b00111100;
+                    3'd4: num_row_bits = 8'b00000010;
+                    3'd5: num_row_bits = 8'b00000010;
+                    3'd6: num_row_bits = 8'b10000010;
+                    3'd7: num_row_bits = 8'b01111100;
+                endcase
+            end
+            4'd4: begin // '4'
+                case (num_row)
+                    3'd0: num_row_bits = 8'b00001000;
+                    3'd1: num_row_bits = 8'b00011000;
+                    3'd2: num_row_bits = 8'b00101000;
+                    3'd3: num_row_bits = 8'b01001000;
+                    3'd4: num_row_bits = 8'b11111110;
+                    3'd5: num_row_bits = 8'b00001000;
+                    3'd6: num_row_bits = 8'b00001000;
+                    3'd7: num_row_bits = 8'b00001000;
+                endcase
+            end
+            4'd5: begin // '5'
+                case (num_row)
+                    3'd0: num_row_bits = 8'b11111110;
+                    3'd1: num_row_bits = 8'b10000000;
+                    3'd2: num_row_bits = 8'b10000000;
+                    3'd3: num_row_bits = 8'b11111100;
+                    3'd4: num_row_bits = 8'b00000010;
+                    3'd5: num_row_bits = 8'b00000010;
+                    3'd6: num_row_bits = 8'b10000010;
+                    3'd7: num_row_bits = 8'b01111100;
+                endcase
+            end
+            4'd6: begin // '6'
+                case (num_row)
+                    3'd0: num_row_bits = 8'b01111100;
+                    3'd1: num_row_bits = 8'b10000010;
+                    3'd2: num_row_bits = 8'b10000000;
+                    3'd3: num_row_bits = 8'b11111100;
+                    3'd4: num_row_bits = 8'b10000010;
+                    3'd5: num_row_bits = 8'b10000010;
+                    3'd6: num_row_bits = 8'b10000010;
+                    3'd7: num_row_bits = 8'b01111100;
+                endcase
+            end
+            4'd7: begin // '7'
+                case (num_row)
+                    3'd0: num_row_bits = 8'b11111110;
+                    3'd1: num_row_bits = 8'b00000010;
+                    3'd2: num_row_bits = 8'b00000100;
+                    3'd3: num_row_bits = 8'b00001000;
+                    3'd4: num_row_bits = 8'b00010000;
+                    3'd5: num_row_bits = 8'b00100000;
+                    3'd6: num_row_bits = 8'b00100000;
+                    3'd7: num_row_bits = 8'b00100000;
+                endcase
+            end
+            4'd8: begin // '8'
+                case (num_row)
+                    3'd0: num_row_bits = 8'b01111100;
+                    3'd1: num_row_bits = 8'b10000010;
+                    3'd2: num_row_bits = 8'b10000010;
+                    3'd3: num_row_bits = 8'b01111100;
+                    3'd4: num_row_bits = 8'b10000010;
+                    3'd5: num_row_bits = 8'b10000010;
+                    3'd6: num_row_bits = 8'b10000010;
+                    3'd7: num_row_bits = 8'b01111100;
+                endcase
+            end
+            4'd9: begin // '9'
+                case (num_row)
+                    3'd0: num_row_bits = 8'b01111100;
+                    3'd1: num_row_bits = 8'b10000010;
+                    3'd2: num_row_bits = 8'b10000010;
+                    3'd3: num_row_bits = 8'b01111110;
+                    3'd4: num_row_bits = 8'b00000010;
+                    3'd5: num_row_bits = 8'b00000010;
+                    3'd6: num_row_bits = 8'b10000010;
+                    3'd7: num_row_bits = 8'b01111100;
+                endcase
+            end
+            default: num_row_bits = 8'b00000000;
+        endcase
+    end
+    // -------------------------------------------------------------------------
+    // 勝利文字 "P? WIN" 專用 8x8 點陣字庫 (直排版)
+    // -------------------------------------------------------------------------
+    reg [7:0] win_row_bits;
+    wire      win_pixel_on = win_row_bits[3'd7 - win_col];
+
+    always @(*) begin
+        win_row_bits = 8'b00000000;
+        case (win_char_idx)
+            3'd0: begin // 'P'
+                case (win_row)
+                    3'd0: win_row_bits = 8'b11111100;
+                    3'd1: win_row_bits = 8'b10000010;
+                    3'd2: win_row_bits = 8'b10000010;
+                    3'd3: win_row_bits = 8'b11111100;
+                    3'd4: win_row_bits = 8'b10000000;
+                    3'd5: win_row_bits = 8'b10000000;
+                    3'd6: win_row_bits = 8'b10000000;
+                    3'd7: win_row_bits = 8'b10000000;
+                endcase
+            end
+            3'd1: begin // 數字 '0' ~ '3' (對應 winner)
+                case (winner)
+                    2'd0: begin // '0'
+                        case (win_row)
+                            3'd0: win_row_bits = 8'b01111100;
+                            3'd1: win_row_bits = 8'b10000010;
+                            3'd2: win_row_bits = 8'b10000110;
+                            3'd3: win_row_bits = 8'b10001010;
+                            3'd4: win_row_bits = 8'b10010010;
+                            3'd5: win_row_bits = 8'b10100010;
+                            3'd6: win_row_bits = 8'b10000010;
+                            3'd7: win_row_bits = 8'b01111100;
+                        endcase
+                    end
+                    2'd1: begin // '1'
+                        case (win_row)
+                            3'd0: win_row_bits = 8'b00010000;
+                            3'd1: win_row_bits = 8'b00110000;
+                            3'd2: win_row_bits = 8'b00010000;
+                            3'd3: win_row_bits = 8'b00010000;
+                            3'd4: win_row_bits = 8'b00010000;
+                            3'd5: win_row_bits = 8'b00010000;
+                            3'd6: win_row_bits = 8'b00010000;
+                            3'd7: win_row_bits = 8'b01111100;
+                        endcase
+                    end
+                    2'd2: begin // '2'
+                        case (win_row)
+                            3'd0: win_row_bits = 8'b01111100;
+                            3'd1: win_row_bits = 8'b10000010;
+                            3'd2: win_row_bits = 8'b00000010;
+                            3'd3: win_row_bits = 8'b00001100;
+                            3'd4: win_row_bits = 8'b00110000;
+                            3'd5: win_row_bits = 8'b01000000;
+                            3'd6: win_row_bits = 8'b10000000;
+                            3'd7: win_row_bits = 8'b11111110;
+                        endcase
+                    end
+                    2'd3: begin // '3'
+                        case (win_row)
+                            3'd0: win_row_bits = 8'b01111100;
+                            3'd1: win_row_bits = 8'b10000010;
+                            3'd2: win_row_bits = 8'b00000010;
+                            3'd3: win_row_bits = 8'b00111100;
+                            3'd4: win_row_bits = 8'b00000010;
+                            3'd5: win_row_bits = 8'b00000010;
+                            3'd6: win_row_bits = 8'b10000010;
+                            3'd7: win_row_bits = 8'b01111100;
+                        endcase
+                    end
+                endcase
+            end
+            3'd3: begin // 'W'
+                case (win_row)
+                    3'd0: win_row_bits = 8'b10000010;
+                    3'd1: win_row_bits = 8'b10000010;
+                    3'd2: win_row_bits = 8'b10000010;
+                    3'd3: win_row_bits = 8'b10010010;
+                    3'd4: win_row_bits = 8'b10010010;
+                    3'd5: win_row_bits = 8'b10101010;
+                    3'd6: win_row_bits = 8'b11000110;
+                    3'd7: win_row_bits = 8'b10000010;
+                endcase
+            end
+            3'd4: begin // 'I'
+                case (win_row)
+                    3'd0: win_row_bits = 8'b01111100;
+                    3'd1: win_row_bits = 8'b00010000;
+                    3'd2: win_row_bits = 8'b00010000;
+                    3'd3: win_row_bits = 8'b00010000;
+                    3'd4: win_row_bits = 8'b00010000;
+                    3'd5: win_row_bits = 8'b00010000;
+                    3'd6: win_row_bits = 8'b00010000;
+                    3'd7: win_row_bits = 8'b01111100;
+                endcase
+            end
+            3'd5: begin // 'N'
+                case (win_row)
+                    3'd0: win_row_bits = 8'b10000010;
+                    3'd1: win_row_bits = 8'b11000010;
+                    3'd2: win_row_bits = 8'b10100010;
+                    3'd3: win_row_bits = 8'b10010010;
+                    3'd4: win_row_bits = 8'b10001010;
+                    3'd5: win_row_bits = 8'b10000110;
+                    3'd6: win_row_bits = 8'b10000010;
+                    3'd7: win_row_bits = 8'b10000010;
+                endcase
+            end
+            default: win_row_bits = 8'b00000000;
+        endcase
+    end
     // =========================================================================
     // 2. 圖層上色輸出 (越上面的條件優先權越高)
     // =========================================================================
@@ -174,6 +587,21 @@ module VGA_BigTwo_Renderer ( // 已對齊 Top 模組介面，保留 rank 在前 
         end else if (in_card) begin
             // 卡片純白底色
             {vga_r, vga_g, vga_b} = 12'hFFF;
+        end else if (in_ai_num && num_pixel_on) begin
+            // AI 剩餘張數數字 (亮黃色，在綠桌上超清楚)
+            {vga_r, vga_g, vga_b} = 12'hFF0;
+        end else if (in_ai_back_border) begin
+            // AI 牌背白色外框
+            {vga_r, vga_g, vga_b} = 12'hEEE;
+        end else if (in_ai_back) begin
+            // AI 牌背深藍色底
+            {vga_r, vga_g, vga_b} = 12'h138;
+        end else if (in_win_text && win_pixel_on) begin
+            // 勝利文字：亮金黃色
+            {vga_r, vga_g, vga_b} = 12'hFE0;
+        end else if (in_win_banner) begin
+            // 勝利橫幅底色 (深黑底)
+            {vga_r, vga_g, vga_b} = 12'h111;
         end else if (pixel_x >= 10'd180 && pixel_x < 10'd460 &&
                      pixel_y >= 10'd170 && pixel_y < 10'd270) begin
             // 中央出牌區 (深綠色)
