@@ -271,7 +271,6 @@ module VGA_BigTwo_Renderer ( // 已對齊 Top 模組介面，保留 rank 在前 
                 num_row   = (pixel_y - 10'd86)  >> 1;
             end
         end
-    end
     // -----------------------------------------------------------------
         // 檢查遊戲結束勝利畫面：game_over == 1 時在正中央顯示 "P? WIN"
         // -----------------------------------------------------------------
@@ -315,6 +314,7 @@ module VGA_BigTwo_Renderer ( // 已對齊 Top 模組介面，保留 rank 在前 
                 end
             end
         end
+    end
             
     // 呼叫點陣字庫 ROM 查詢當前像素是否為文字/花色筆畫
     wire [7:0] font_row_bits;
@@ -578,6 +578,12 @@ module VGA_BigTwo_Renderer ( // 已對齊 Top 模組介面，保留 rank 在前 
         if (!video_on) begin
             // 消隱區必須輸出純黑
             {vga_r, vga_g, vga_b} = 12'h000;
+        end else if (in_win_text && win_pixel_on) begin
+            // 勝利文字：亮金黃色
+            {vga_r, vga_g, vga_b} = 12'hFE0;
+        end else if (in_win_banner) begin
+            // 勝利橫幅底色 (深黑底)
+            {vga_r, vga_g, vga_b} = 12'h111;
         end else if (in_card_border) begin
             // 卡片黑框
             {vga_r, vga_g, vga_b} = 12'h222;
@@ -596,12 +602,7 @@ module VGA_BigTwo_Renderer ( // 已對齊 Top 模組介面，保留 rank 在前 
         end else if (in_ai_back) begin
             // AI 牌背深藍色底
             {vga_r, vga_g, vga_b} = 12'h138;
-        end else if (in_win_text && win_pixel_on) begin
-            // 勝利文字：亮金黃色
-            {vga_r, vga_g, vga_b} = 12'hFE0;
-        end else if (in_win_banner) begin
-            // 勝利橫幅底色 (深黑底)
-            {vga_r, vga_g, vga_b} = 12'h111;
+        
         end else if (pixel_x >= 10'd180 && pixel_x < 10'd460 &&
                      pixel_y >= 10'd170 && pixel_y < 10'd270) begin
             // 中央出牌區 (深綠色)
