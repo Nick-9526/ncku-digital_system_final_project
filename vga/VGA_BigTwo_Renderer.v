@@ -53,6 +53,7 @@ module VGA_BigTwo_Renderer ( // 已對齊 Top 模組介面，保留 rank 在前 
     reg [2:0] win_char_idx;  // 0:'P', 1:'0'~'3', 2:' '(空白), 3:'W', 4:'I', 5:'N'
     reg [2:0] win_row;
     reg [2:0] win_col;
+    reg       in_cursor_border; // 是否落在 cursor 指到的黃色游標框
     always @(*) begin
         // 預設值 (防止 Latch)
         in_card        = 1'b0;
@@ -81,6 +82,7 @@ module VGA_BigTwo_Renderer ( // 已對齊 Top 模組介面，保留 rank 在前 
         win_char_idx  = 3'd0;
         win_row       = 3'd0;
         win_col       = 3'd0;
+        in_cursor_border = 1'b0;
         
         // -----------------------------------------------------------------
         // 檢查玩家 13 張手牌
@@ -101,9 +103,14 @@ module VGA_BigTwo_Renderer ( // 已對齊 Top 模組介面，保留 rank 在前 
                 cur_suit   = cur_card[1:0];
                 cur_is_red = (cur_suit == 2'd1) || (cur_suit == 2'd2);
 
-                // 外框 2 pixels
-                if (rel_x < 10'd2 || rel_x >= 10'd38 ||
-                    rel_y < 10'd2 || rel_y >= 10'd62) begin
+                // 外框：如果是 cursor 指到的牌就畫 3px 亮黃框，否則畫 2px 黑框
+                if (i == cursor) begin
+                    if (rel_x < 10'd3 || rel_x >= 10'd37 ||
+                        rel_y < 10'd3 || rel_y >= 10'd61) begin
+                        in_cursor_border = 1'b1;
+                    end
+                end else if (rel_x < 10'd2 || rel_x >= 10'd38 ||
+                             rel_y < 10'd2 || rel_y >= 10'd62) begin
                     in_card_border = 1'b1;
                 end
 
@@ -584,6 +591,9 @@ module VGA_BigTwo_Renderer ( // 已對齊 Top 模組介面，保留 rank 在前 
         end else if (in_win_banner) begin
             // 勝利橫幅底色 (深黑底)
             {vga_r, vga_g, vga_b} = 12'h111;
+        end else if (in_cursor_border) begin
+            // 游標指到的手牌外框 (亮黃色)
+            {vga_r, vga_g, vga_b} = 12'hFF0;
         end else if (in_card_border) begin
             // 卡片黑框
             {vga_r, vga_g, vga_b} = 12'h222;
